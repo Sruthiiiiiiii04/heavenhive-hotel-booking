@@ -1,0 +1,308 @@
+/* HEAVENHIVE – BLISSFUL ABODES | Premium Boutique Hotel Theme */
+:root {
+  --hh-ivory: #fbf8f3;
+  --hh-cream: #f4eee4;
+  --hh-beige: #e7dccb;
+  --hh-gold: #b89352;
+  --hh-gold-dark: #987539;
+  --hh-brown: #5c4632;
+  --hh-dark: #261e17;
+  --hh-muted: #6e6053;
+  --hh-white: #ffffff;
+  --hh-border: rgba(184, 147, 82, 0.22);
+  --hh-shadow: 0 12px 32px rgba(38, 30, 23, 0.07);
+  --hh-shadow-lg: 0 20px 50px rgba(38, 30, 23, 0.12);
+  --hh-radius: 16px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--hh-ivory);
+  color: var(--hh-dark);
+  line-height: 1.65;
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, .font-serif {
+  font-family: "Playfair Display", Georgia, serif;
+  color: var(--hh-dark);
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--hh-gold-dark);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+a:hover {
+  color: var(--hh-brown);
+}
+
+/* Navbar */
+.hh-navbar {
+  background: rgba(251, 248, 243, 0.94);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--hh-border);
+  padding: 0.9rem 0;
+}
+.hh-brand {
+  font-family: "Playfair Display", Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: var(--hh-dark) !important;
+  letter-spacing: 0.08em;
+}
+.hh-brand span {
+  display: block;
+  font-family: "Inter", sans-serif;
+  font-size: 0.62rem;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--hh-gold-dark);
+  font-weight: 600;
+  margin-top: -3px;
+}
+.hh-nav-link {
+  color: var(--hh-brown) !important;
+  font-weight: 500;
+  font-size: 0.93rem;
+  padding: 0.5rem 0.95rem !important;
+  transition: color 0.2s ease;
+}
+.hh-nav-link:hover, .hh-nav-link.active {
+  color: var(--hh-gold-dark) !important;
+}
+
+/* Buttons */
+.btn-gold {
+  background-color: var(--hh-gold);
+  border: 1px solid var(--hh-gold);
+  color: #fff;
+  font-weight: 500;
+  padding: 0.65rem 1.5rem;
+  border-radius: 999px;
+  transition: all 0.25s ease;
+}
+.btn-gold:hover {
+  background-color: var(--hh-gold-dark);
+  border-color: var(--hh-gold-dark);
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(152, 117, 57, 0.28);
+}
+.btn-outline-gold {
+  background-color: transparent;
+  border: 1px solid var(--hh-gold);
+  color: var(--hh-gold-dark);
+  font-weight: 500;
+  padding: 0.65rem 1.5rem;
+  border-radius: 999px;
+  transition: all 0.25s ease;
+}
+.btn-outline-gold:hover {
+  background-color: var(--hh-gold);
+  color: #fff;
+}
+
+/* Hero Section */
+.hh-hero {
+  position: relative;
+  min-height: 78vh;
+  display: flex;
+  align-items: center;
+  background:
+    linear-gradient(120deg, rgba(38, 30, 23, 0.72), rgba(38, 30, 23, 0.35)),
+    url("/static/images/hero.png") center/cover no-repeat;
+  color: #fff;
+  padding: 5rem 0 7rem;
+}
+.hh-hero h1 {
+  color: #fff;
+  font-size: clamp(2.4rem, 5vw, 4.1rem);
+  font-weight: 600;
+  line-height: 1.15;
+}
+.hh-hero-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.25em;
+  font-size: 0.78rem;
+  color: #e6c88a;
+  font-weight: 600;
+  margin-bottom: 1rem;
+  display: inline-block;
+}
+.hh-hero p {
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 1.08rem;
+  max-width: 580px;
+}
+
+/* Floating Search Bar */
+.hh-search-card {
+  background: var(--hh-white);
+  border: 1px solid var(--hh-border);
+  border-radius: var(--hh-radius);
+  box-shadow: var(--hh-shadow-lg);
+  padding: 1.5rem 1.75rem;
+  margin-top: -3.5rem;
+  position: relative;
+  z-index: 10;
+}
+.hh-search-card label {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--hh-muted);
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.form-control, .form-select {
+  border-color: var(--hh-beige);
+  border-radius: 10px;
+  padding: 0.65rem 0.9rem;
+  color: var(--hh-dark);
+  background-color: #fff;
+}
+.form-control:focus, .form-select:focus {
+  border-color: var(--hh-gold);
+  box-shadow: 0 0 0 0.2rem rgba(184, 147, 82, 0.18);
+}
+
+/* Sections */
+.hh-section {
+  padding: 4.5rem 0;
+}
+.hh-section-cream {
+  background-color: var(--hh-cream);
+}
+.hh-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  font-size: 0.76rem;
+  color: var(--hh-gold-dark);
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  display: block;
+}
+.hh-divider {
+  width: 64px;
+  height: 2px;
+  background: var(--hh-gold);
+  margin: 0.9rem auto 1.25rem;
+}
+
+/* Cards */
+.hh-card {
+  background: var(--hh-white);
+  border: 1px solid var(--hh-border);
+  border-radius: var(--hh-radius);
+  overflow: hidden;
+  box-shadow: var(--hh-shadow);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  height: 100%;
+}
+.hh-card:hover {
+  transform: translateY(-6px);
+  box-shadow: var(--hh-shadow-lg);
+}
+.hh-card-img {
+  width: 100%;
+  height: 235px;
+  object-fit: cover;
+  display: block;
+}
+.hh-price-tag {
+  font-family: "Playfair Display", serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--hh-brown);
+}
+.hh-facility-pill {
+  display: inline-block;
+  background: var(--hh-cream);
+  color: var(--hh-brown);
+  border: 1px solid var(--hh-border);
+  font-size: 0.76rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  margin: 0 0.25rem 0.35rem 0;
+}
+
+/* Facility & Testimonial Cards */
+.hh-icon-box {
+  background: var(--hh-white);
+  border: 1px solid var(--hh-border);
+  border-radius: var(--hh-radius);
+  padding: 1.75rem 1.4rem;
+  text-align: center;
+  height: 100%;
+  box-shadow: var(--hh-shadow);
+}
+.hh-icon-circle {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--hh-cream);
+  color: var(--hh-gold-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  margin-bottom: 1rem;
+}
+
+/* Gallery */
+.hh-gallery-img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  border-radius: 14px;
+  box-shadow: var(--hh-shadow);
+  transition: transform 0.3s ease;
+}
+.hh-gallery-img:hover {
+  transform: scale(1.02);
+}
+
+/* Stat Cards */
+.hh-stat-card {
+  background: var(--hh-white);
+  border: 1px solid var(--hh-border);
+  border-radius: 14px;
+  padding: 1.25rem 1.4rem;
+  box-shadow: var(--hh-shadow);
+}
+.hh-stat-value {
+  font-family: "Playfair Display", serif;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--hh-brown);
+  line-height: 1.1;
+}
+
+/* Footer */
+.hh-footer {
+  background: #231c15;
+  color: #dfd4c3;
+  padding: 3.5rem 0 1.75rem;
+}
+.hh-footer h5, .hh-footer .hh-brand {
+  color: #fff !important;
+}
+.hh-footer a {
+  color: #d6c2a0;
+}
+.hh-footer a:hover {
+  color: #fff;
+}
+.hh-footer-bottom {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: 2.25rem;
+  padding-top: 1.25rem;
+  font-size: 0.85rem;
+  color: #a99b87;
+}

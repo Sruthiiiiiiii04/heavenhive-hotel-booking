@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}My Bookings — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<section class="hh-section">
+  <div class="container" style="max-width: 820px;">
+    <div class="text-center mb-5">
+      <span class="hh-eyebrow">Guest Portal</span>
+      <h1 class="display-5">Find Your Reservation</h1>
+      <div class="hh-divider"></div>
+      <p class="text-muted">For your privacy, both your Booking ID and registered email address are required.</p>
+    </div>
+
+    <div class="hh-card p-4 p-md-5 mb-4">
+      <form method="post" action="{{ url_for('my_bookings') }}" class="row g-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="lookup">
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold text-muted">Booking ID</label>
+          <input type="text" name="booking_id" class="form-control" placeholder="HH-20261222-XXXXXX"
+                 value="{{ booking_id }}" required>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label small fw-semibold text-muted">Registered Email</label>
+          <input type="email" name="email" class="form-control" placeholder="you@example.com"
+                 value="{{ email }}" required>
+        </div>
+        <div class="col-md-2 d-grid align-self-end">
+          <button type="submit" class="btn btn-gold py-2">Find</button>
+        </div>
+      </form>
+    </div>
+
+    {% if booking %}
+      <div class="hh-card p-4 p-md-5">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 border-bottom pb-3 mb-4">
+          <div>
+            <span class="small text-muted text-uppercase">Booking Reference</span>
+            <h3 class="font-monospace mb-0">{{ booking.booking_id }}</h3>
+          </div>
+          <span class="badge {% if booking.booking_status == 'Confirmed' %}bg-success{% elif booking.booking_status == 'Cancelled' %}bg-danger{% else %}bg-warning text-dark{% endif %} rounded-pill px-3 py-2">
+            {{ booking.booking_status }}
+          </span>
+        </div>
+
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <div class="small text-muted">Guest</div>
+            <div class="fw-semibold">{{ booking.full_name }}</div>
+            <div class="small text-muted">{{ booking.email }} &middot; {{ booking.phone }}</div>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted">Room</div>
+            <div class="fw-semibold">{{ booking.room_name }}</div>
+            <div class="small text-muted">{{ booking.room_type }} &middot; {{ booking.bed_details }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted">Check-in</div>
+            <div class="fw-semibold">{{ booking.check_in }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted">Check-out</div>
+            <div class="fw-semibold">{{ booking.check_out }}</div>
+          </div>
+          <div class="col-md-4">
+            <div class="small text-muted">Total Amount</div>
+            <div class="hh-price-tag">₹{{ "{:,.2f}".format(booking.total_amount) }}</div>
+          </div>
+        </div>
+
+        {% if booking.booking_status in ['Confirmed', 'Pending'] %}
+          <form method="post" action="{{ url_for('my_bookings') }}"
+                onsubmit="return confirm('Are you sure you want to cancel this reservation?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="cancel">
+            <input type="hidden" name="booking_id" value="{{ booking.booking_id }}">
+            <input type="hidden" name="email" value="{{ booking.email }}">
+            <button type="submit" class="btn btn-outline-danger rounded-pill px-4">
+              <i class="bi bi-x-circle me-1"></i>Cancel Reservation
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

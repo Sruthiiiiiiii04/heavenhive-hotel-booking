@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Booking Confirmed — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<section class="hh-section">
+  <div class="container" style="max-width: 780px;">
+    <div class="hh-card p-4 p-md-5 text-center">
+      <div class="hh-icon-circle mx-auto mb-3 bg-success-subtle text-success" style="width: 68px; height: 68px; font-size: 2rem;">
+        <i class="bi bi-check2-circle"></i>
+      </div>
+      <span class="hh-eyebrow">Reservation Confirmed</span>
+      <h1 class="display-6 mb-2">Thank You, {{ booking.full_name }}!</h1>
+      <p class="text-muted mb-4">Your stay at Heavenhive has been reserved. Keep your Booking ID handy to view or manage your reservation.</p>
+
+      <div class="bg-light border rounded-4 p-4 text-start mb-4">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase">Booking ID</div>
+            <div class="fw-bold font-monospace fs-5">{{ booking.booking_id }}</div>
+          </div>
+          <div class="col-md-6 text-md-end">
+            <div class="small text-muted text-uppercase">Status</div>
+            <span class="badge bg-success rounded-pill px-3 py-2">{{ booking.booking_status }}</span>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase">Room</div>
+            <div class="fw-semibold">{{ booking.room_name }} ({{ booking.room_type }})</div>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase">Guests</div>
+            <div class="fw-semibold">{{ booking.number_of_adults }} Adult(s), {{ booking.number_of_children }} Child(ren)</div>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase">Check-in</div>
+            <div class="fw-semibold">{{ booking.check_in }}</div>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase">Check-out</div>
+            <div class="fw-semibold">{{ booking.check_out }} ({{ booking.nights }} night{{ 's' if booking.nights > 1 else '' }})</div>
+          </div>
+          <div class="col-md-6">
+            <div class="small text-muted text-uppercase">Registered Email</div>
+            <div class="fw-semibold">{{ booking.email }}</div>
+          </div>
+          <div class="col-md-6 text-md-end">
+            <div class="small text-muted text-uppercase">Total Amount</div>
+            <div class="hh-price-tag fs-3">₹{{ "{:,.2f}".format(booking.total_amount) }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap justify-content-center gap-3">
+        <a href="{{ url_for('my_bookings') }}" class="btn btn-outline-gold">Manage Booking</a>
+        <a href="{{ url_for('index') }}" class="btn btn-gold">Return Home</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

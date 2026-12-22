@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<section class="hh-section py-4">
+  <div class="container">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+      <div>
+        <span class="hh-eyebrow">Management Console</span>
+        <h1 class="h2 mb-0">Heavenhive Admin Dashboard</h1>
+      </div>
+      <div class="d-flex gap-2">
+        <button class="btn btn-gold btn-sm" data-bs-toggle="modal" data-bs-target="#addRoomModal">
+          <i class="bi bi-plus-circle me-1"></i>Add Room
+        </button>
+        <form method="post" action="{{ url_for('admin_logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-outline-secondary btn-sm rounded-pill px-3">Logout</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="row g-3 mb-5">
+      <div class="col-6 col-lg-2">
+        <div class="hh-stat-card">
+          <div class="small text-muted text-uppercase">Total Rooms</div>
+          <div class="hh-stat-value">{{ stats.total_rooms }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="hh-stat-card">
+          <div class="small text-muted text-uppercase">Total Bookings</div>
+          <div class="hh-stat-value">{{ stats.total_bookings }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="hh-stat-card">
+          <div class="small text-muted text-uppercase">Confirmed</div>
+          <div class="hh-stat-value text-success">{{ stats.confirmed_bookings }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="hh-stat-card">
+          <div class="small text-muted text-uppercase">Pending</div>
+          <div class="hh-stat-value text-warning">{{ stats.pending_bookings }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="hh-stat-card">
+          <div class="small text-muted text-uppercase">Cancelled</div>
+          <div class="hh-stat-value text-danger">{{ stats.cancelled_bookings }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-2">
+        <div class="hh-stat-card">
+          <div class="small text-muted text-uppercase">Est. Revenue</div>
+          <div class="hh-stat-value fs-4">₹{{ "{:,.0f}".format(stats.total_revenue) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Reservations Management -->
+    <div class="hh-card p-4 mb-5">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h4 class="mb-0">Reservations</h4>
+        <div class="btn-group btn-group-sm">
+          <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-secondary {% if not status_filter %}active{% endif %}">All</a>
+          <a href="{{ url_for('admin_dashboard', status='Confirmed') }}" class="btn btn-outline-secondary {% if status_filter == 'Confirmed' %}active{% endif %}">Confirmed</a>
+          <a href="{{ url_for('admin_dashboard', status='Pending') }}" class="btn btn-outline-secondary {% if status_filter == 'Pending' %}active{% endif %}">Pending</a>
+          <a href="{{ url_for('admin_dashboard', status='Cancelled') }}" class="btn btn-outline-secondary {% if status_filter == 'Cancelled' %}active{% endif %}">Cancelled</a>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle small mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Booking ID</th>
+              <th>Guest</th>
+              <th>Room</th>
+              <th>Dates</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Update</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in bookings %}
+              <tr>
+                <td class="font-monospace fw-semibold">{{ b.booking_id }}</td>
+                <td>{{ b.full_name }}<div class="text-muted">{{ b.email }}</div></td>
+                <td>{{ b.room_name }}</td>
+                <td>{{ b.check_in }} → {{ b.check_out }}</td>
+                <td class="fw-semibold">₹{{ "{:,.0f}".format(b.total_amount) }}</td>
+                <td>
+                  <span class="badge {% if b.booking_status == 'Confirmed' %}bg-success{% elif b.booking_status == 'Cancelled' %}bg-danger{% elif b.booking_status == 'Pending' %}bg-warning text-dark{% else %}bg-secondary{% endif %} rounded-pill">
+                    {{ b.booking_status }}
+                  </span>
+                </td>
+                <td>
+                  <form method="post" action="{{ url_for('admin_update_booking_status', booking_id=b.booking_id) }}" class="d-flex gap-1">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="status" class="form-select form-select-sm" style="width: auto;">
+                      {% for st in ['Confirmed', 'Pending', 'Completed', 'Cancelled'] %}
+                        <option value="{{ st }}" {% if b.booking_status == st %}selected{% endif %}>{{ st }}</option>
+                      {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-outline-gold">Save</button>
+                  </form>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="7" class="text-center text-muted py-4">No reservations found.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Rooms Management -->
+    <div class="hh-card p-4">
+      <h4 class="mb-3">Manage Rooms</h4>
+      <div class="table-responsive">
+        <table class="table align-middle small mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Room</th>
+              <th>Category</th>
+              <th>Price / Night</th>
+              <th>Capacity</th>
+              <th>Status</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rooms %}
+              <tr>
+                <td class="fw-semibold">{{ r.room_name }}</td>
+                <td>{{ r.room_type }}</td>
+                <td>₹{{ "{:,.0f}".format(r.price_per_night) }}</td>
+                <td>{{ r.capacity }} guests</td>
+                <td>
+                  <span class="badge {% if r.status == 'Available' %}bg-success-subtle text-success{% else %}bg-secondary-subtle text-secondary{% endif %} rounded-pill">
+                    {{ r.status }}
+                  </span>
+                </td>
+                <td class="text-end">
+                  <button class="btn btn-sm btn-outline-gold me-1" data-bs-toggle="modal" data-bs-target="#editRoom{{ r.room_id }}">Edit</button>
+                  <form method="post" action="{{ url_for('admin_delete_room', room_id=r.room_id) }}" class="d-inline"
+                        onsubmit="return confirm('Delete {{ r.room_name }}?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
+                  </form>
+                </td>
+              </tr>
+
+              <!-- Edit Room Modal -->
+              <div class="modal fade" id="editRoom{{ r.room_id }}" tabindex="-1" aria-hidden="true">
+                <div class="modal-dialog modal-lg">
+                  <form method="post" action="{{ url_for('admin_edit_room', room_id=r.room_id) }}" class="modal-content">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="modal-header">
+                      <h5 class="modal-title">Edit Room — {{ r.room_name }}</h5>
+                      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body row g-3">
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Room Name</label>
+                        <input type="text" name="room_name" class="form-control" value="{{ r.room_name }}" required>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Room Type</label>
+                        <select name="room_type" class="form-select">
+                          {% for rt in ['Deluxe Room', 'Premium Room', 'Executive Suite', 'Luxury Suite'] %}
+                            <option value="{{ rt }}" {% if r.room_type == rt %}selected{% endif %}>{{ rt }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Price per Night (₹)</label>
+                        <input type="number" step="0.01" name="price_per_night" class="form-control" value="{{ r.price_per_night }}" required>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Capacity</label>
+                        <input type="number" name="capacity" class="form-control" value="{{ r.capacity }}" min="1" required>
+                      </div>
+                      <div class="col-md-4">
+                        <label class="form-label small fw-semibold">Status</label>
+                        <select name="status" class="form-select">
+                          {% for st in ['Available', 'Maintenance', 'Unavailable'] %}
+                            <option value="{{ st }}" {% if r.status == st %}selected{% endif %}>{{ st }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Bed Details</label>
+                        <input type="text" name="bed_details" class="form-control" value="{{ r.bed_details }}">
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Size (sq.ft)</label>
+                        <input type="number" name="size_sqft" class="form-control" value="{{ r.size_sqft }}">
+                      </div>
+                      <div class="col-12">
+                        <label class="form-label small fw-semibold">Description</label>
+                        <textarea name="description" rows="2" class="form-control" required>{{ r.description }}</textarea>
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Facilities (comma-separated)</label>
+                        <input type="text" name="facilities" class="form-control" value="{{ ', '.join(r.facilities) }}">
+                      </div>
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold">Image URL</label>
+                        <input type="text" name="image_url" class="form-control" value="{{ r.image_urls[0] if r.image_urls else '/static/images/deluxe.png' }}">
+                      </div>
+                      <div class="col-12">
+                        <div class="form-check">
+                          <input class="form-check-input" type="checkbox" name="is_featured" id="feat{{ r.room_id }}" {% if r.is_featured %}checked{% endif %}>
+                          <label class="form-check-label small" for="feat{{ r.room_id }}">Feature on homepage</label>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="modal-footer">
+                      <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+                      <button type="submit" class="btn btn-gold">Save Changes</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Add Room Modal -->
+<div class="modal fade" id="addRoomModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <form method="post" action="{{ url_for('admin_add_room') }}" class="modal-content">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h5 class="modal-title">Add New Room</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body row g-3">
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Room Name *</label>
+          <input type="text" name="room_name" class="form-control" required>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Room Type</label>
+          <select name="room_type" class="form-select">
+            <option>Deluxe Room</option>
+            <option>Premium Room</option>
+            <option>Executive Suite</option>
+            <option>Luxury Suite</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Price per Night (₹) *</label>
+          <input type="number" step="0.01" name="price_per_night" class="form-control" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Capacity *</label>
+          <input type="number" name="capacity" class="form-control" value="2" min="1" required>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label small fw-semibold">Status</label>
+          <select name="status" class="form-select">
+            <option>Available</option>
+            <option>Maintenance</option>
+            <option>Unavailable</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Bed Details</label>
+          <input type="text" name="bed_details" class="form-control" value="1 King Bed">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Size (sq.ft)</label>
+          <input type="number" name="size_sqft" class="form-control" value="380">
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-semibold">Description *</label>
+          <textarea name="description" rows="2" class="form-control" required></textarea>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Facilities (comma-separated)</label>
+          <input type="text" name="facilities" class="form-control" value="High-Speed Wi-Fi, Rain Shower, Smart TV">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label small fw-semibold">Image URL</label>
+          <input type="text" name="image_url" class="form-control" value="/static/images/deluxe.png">
+        </div>
+        <div class="col-12">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_featured" id="addFeat">
+            <label class="form-check-label small" for="addFeat">Feature on homepage</label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary rounded-pill" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-gold">Create Room</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+{% block title %}{{ brand_name }} — {{ brand_tagline }}{% endblock %}
+
+{% block content %}
+<!-- Hero Section -->
+<section class="hh-hero">
+  <div class="container">
+    <span class="hh-hero-eyebrow">{{ brand_name }} &middot; {{ brand_subtitle }}</span>
+    <h1 class="mb-3">Your Perfect Stay<br>Begins Here.</h1>
+    <p class="mb-4">
+      Discover warm ivory interiors, serene courtyard suites, and heartfelt hospitality.
+      Whether it is a quiet weekend escape or a milestone celebration, Heavenhive is your blissful abode.
+    </p>
+    <div class="d-flex flex-wrap gap-3">
+      <a href="{{ url_for('rooms') }}" class="btn btn-gold px-4 py-2">Explore Rooms</a>
+      <a href="{{ url_for('booking') }}" class="btn btn-outline-light rounded-pill px-4 py-2">Reserve Your Stay</a>
+    </div>
+  </div>
+</section>
+
+<!-- Availability Search Card -->
+<div class="container">
+  <div class="hh-search-card">
+    <form action="{{ url_for('rooms') }}" method="get" class="row g-3 align-items-end">
+      <div class="col-md-3">
+        <label for="search-check-in">Check-in</label>
+        <input type="date" id="search-check-in" name="check_in" class="form-control" min="{{ today_iso }}" value="{{ today_iso }}" required>
+      </div>
+      <div class="col-md-3">
+        <label for="search-check-out">Check-out</label>
+        <input type="date" id="search-check-out" name="check_out" class="form-control" min="{{ tomorrow_iso }}" value="{{ tomorrow_iso }}" required>
+      </div>
+      <div class="col-md-2">
+        <label for="search-guests">Guests</label>
+        <select id="search-guests" name="guests" class="form-select">
+          <option value="1">1 Guest</option>
+          <option value="2" selected>2 Guests</option>
+          <option value="3">3 Guests</option>
+          <option value="4">4 Guests</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label for="search-type">Room Category</label>
+        <select id="search-type" name="room_type" class="form-select">
+          <option value="">All Categories</option>
+          {% for rt in room_types %}
+            <option value="{{ rt }}">{{ rt }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-2 d-grid">
+        <button type="submit" class="btn btn-gold py-2">
+          <i class="bi bi-search me-1"></i>Search
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Featured Rooms -->
+<section class="hh-section">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="hh-eyebrow">Curated Sanctuaries</span>
+      <h2 class="display-6">Featured Rooms &amp; Suites</h2>
+      <div class="hh-divider"></div>
+      <p class="text-muted mx-auto" style="max-width: 600px;">
+        Each abode blends timeless natural textures with modern serenity for a truly restorative stay.
+      </p>
+    </div>
+    <div class="row g-4">
+      {% for room in featured_rooms %}
+        <div class="col-md-6 col-lg-3">
+          <div class="hh-card d-flex flex-column">
+            <img src="{{ room.image_urls[0] if room.image_urls else '/static/images/deluxe.png' }}"
+                 alt="{{ room.room_name }}" class="hh-card-img">
+            <div class="p-4 d-flex flex-column flex-grow-1">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small text-uppercase text-muted fw-semibold">{{ room.room_type }}</span>
+                <span class="badge bg-success-subtle text-success rounded-pill">{{ room.status }}</span>
+              </div>
+              <h5 class="mb-2">{{ room.room_name }}</h5>
+              <p class="small text-muted mb-3 flex-grow-1">{{ room.description[:105] }}...</p>
+              <div class="d-flex justify-content-between align-items-center pt-2 border-top mb-3">
+                <span class="hh-price-tag">₹{{ "{:,.0f}".format(room.price_per_night) }}<small class="text-muted fw-normal fs-6"> / night</small></span>
+                <span class="small text-muted"><i class="bi bi-people me-1"></i>{{ room.capacity }}</span>
+              </div>
+              <div class="d-grid gap-2">
+                <a href="{{ url_for('room_details', room_id=room.room_id) }}" class="btn btn-outline-gold btn-sm">View Details</a>
+                <a href="{{ url_for('booking', room_id=room.room_id) }}" class="btn btn-gold btn-sm">Book Now</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<!-- Hotel Facilities -->
+<section class="hh-section hh-section-cream">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="hh-eyebrow">Thoughtful Amenities</span>
+      <h2 class="display-6">Why Choose Heavenhive</h2>
+      <div class="hh-divider"></div>
+    </div>
+    <div class="row g-4">
+      <div class="col-md-6 col-lg-3">
+        <div class="hh-icon-box">
+          <div class="hh-icon-circle"><i class="bi bi-cup-hot"></i></div>
+          <h5>Artisan Dining</h5>
+          <p class="small text-muted mb-0">Seasonal breakfast spreads, handcrafted coffee, and relaxed courtyard dining.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="hh-icon-box">
+          <div class="hh-icon-circle"><i class="bi bi-flower1"></i></div>
+          <h5>Wellness &amp; Calm</h5>
+          <p class="small text-muted mb-0">Tranquil garden corners, deep soaking tubs, and quiet spaces designed for rest.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="hh-icon-box">
+          <div class="hh-icon-circle"><i class="bi bi-wifi"></i></div>
+          <h5>Seamless Connectivity</h5>
+          <p class="small text-muted mb-0">High-speed fiber Wi-Fi throughout every suite and peaceful lounge nook.</p>
+        </div>
+      </div>
+      <div class="col-md-6 col-lg-3">
+        <div class="hh-icon-box">
+          <div class="hh-icon-circle"><i class="bi bi-shield-check"></i></div>
+          <h5>Instant Booking</h5>
+          <p class="small text-muted mb-0">Real-time database availability checks with transparent pricing and easy lookup.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Sample Guest Testimonials -->
+<section class="hh-section">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="hh-eyebrow">Sample Reviews &middot; Demo Data</span>
+      <h2 class="display-6">Guest Reflections</h2>
+      <div class="hh-divider"></div>
+    </div>
+    <div class="row g-4">
+      <div class="col-md-4">
+        <div class="hh-icon-box text-start p-4">
+          <div class="text-warning mb-2">
+            <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+          </div>
+          <p class="fst-italic text-muted small">"Warm lighting, spotless linen, and genuinely gracious hospitality. Our Executive Suite felt like a private sanctuary."</p>
+          <div class="fw-semibold small">— Ananya S. <span class="text-muted fw-normal">(Sample Review)</span></div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="hh-icon-box text-start p-4">
+          <div class="text-warning mb-2">
+            <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i>
+          </div>
+          <p class="fst-italic text-muted small">"Booking took less than a minute and our confirmation arrived right away. The courtyard breakfast was unforgettable."</p>
+          <div class="fw-semibold small">— Rohan M. <span class="text-muted fw-normal">(Sample Review)</span></div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="hh-icon-box text-start p-4">
+          <div class="text-warning mb-2">
+            <i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-fill"></i><i class="bi bi-star-half"></i>
+          </div>
+          <p class="fst-italic text-muted small">"Elegant, peaceful, and remarkably well designed. Heavenhive has become our favorite weekend escape."</p>
+          <div class="fw-semibold small">— Meera K. <span class="text-muted fw-normal">(Sample Review)</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Hotel Gallery -->
+<section class="hh-section hh-section-cream">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="hh-eyebrow">Visual Journey</span>
+      <h2 class="display-6">Inside Heavenhive</h2>
+      <div class="hh-divider"></div>
+    </div>
+    <div class="row g-3">
+      <div class="col-6 col-md-3">
+        <img src="/static/images/deluxe.png" alt="Deluxe Sanctuary Room" class="hh-gallery-img">
+      </div>
+      <div class="col-6 col-md-3">
+        <img src="/static/images/premium.png" alt="Premium Garden Room" class="hh-gallery-img">
+      </div>
+      <div class="col-6 col-md-3">
+        <img src="/static/images/executive.png" alt="Executive Heritage Suite" class="hh-gallery-img">
+      </div>
+      <div class="col-6 col-md-3">
+        <img src="/static/images/luxury.png" alt="Heavenhive Luxury Suite" class="hh-gallery-img">
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

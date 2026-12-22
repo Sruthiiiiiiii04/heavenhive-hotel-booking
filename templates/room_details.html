@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ room.room_name }} — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<section class="hh-section">
+  <div class="container">
+    <nav aria-label="breadcrumb" class="mb-4">
+      <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="{{ url_for('index') }}">Home</a></li>
+        <li class="breadcrumb-item"><a href="{{ url_for('rooms') }}">Rooms</a></li>
+        <li class="breadcrumb-item active">{{ room.room_name }}</li>
+      </ol>
+    </nav>
+
+    <div class="row g-5">
+      <div class="col-lg-7">
+        <img src="{{ room.image_urls[0] if room.image_urls else '/static/images/deluxe.png' }}"
+             alt="{{ room.room_name }}" class="w-100 rounded-4 shadow-sm mb-4" style="max-height: 460px; object-fit: cover;">
+        <span class="hh-eyebrow">{{ room.room_type }}</span>
+        <h1 class="display-5 mb-3">{{ room.room_name }}</h1>
+        <p class="text-muted lead fs-6">{{ room.description }}</p>
+
+        <div class="row g-3 my-4">
+          <div class="col-4">
+            <div class="hh-stat-card text-center py-3">
+              <i class="bi bi-people fs-4 text-muted"></i>
+              <div class="fw-semibold mt-1">{{ room.capacity }} Guests</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="hh-stat-card text-center py-3">
+              <i class="bi bi-moon-stars fs-4 text-muted"></i>
+              <div class="fw-semibold mt-1">{{ room.bed_details }}</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="hh-stat-card text-center py-3">
+              <i class="bi bi-aspect-ratio fs-4 text-muted"></i>
+              <div class="fw-semibold mt-1">{{ room.size_sqft }} sq.ft</div>
+            </div>
+          </div>
+        </div>
+
+        <h4 class="mb-3">Suite Facilities</h4>
+        <div class="mb-4">
+          {% for f in room.facilities %}
+            <span class="hh-facility-pill px-3 py-2"><i class="bi bi-check2 me-1"></i>{{ f }}</span>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="col-lg-5">
+        <div class="hh-card p-4 position-sticky" style="top: 100px;">
+          <div class="d-flex justify-content-between align-items-baseline border-bottom pb-3 mb-3">
+            <div>
+              <span class="hh-price-tag fs-2">₹{{ "{:,.0f}".format(room.price_per_night) }}</span>
+              <span class="text-muted"> / night</span>
+            </div>
+            <span class="badge {% if room.status == 'Available' %}bg-success-subtle text-success{% else %}bg-secondary{% endif %} rounded-pill">
+              {{ room.status }}
+            </span>
+          </div>
+
+          <h5 class="mb-3">Check Availability</h5>
+          <form action="{{ url_for('room_details', room_id=room.room_id) }}" method="get" class="mb-3">
+            <div class="mb-3">
+              <label class="form-label small fw-semibold text-muted">Check-in</label>
+              <input type="date" name="check_in" class="form-control" min="{{ today_iso }}" value="{{ check_in }}" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label small fw-semibold text-muted">Check-out</label>
+              <input type="date" name="check_out" class="form-control" min="{{ tomorrow_iso }}" value="{{ check_out }}" required>
+            </div>
+            <div class="d-grid">
+              <button type="submit" class="btn btn-outline-gold">Verify Dates</button>
+            </div>
+          </form>
+
+          {% if available is true %}
+            <div class="alert alert-success small py-2">
+              <i class="bi bi-check-circle me-1"></i>This room is available for your selected dates!
+            </div>
+          {% elif available is false %}
+            <div class="alert alert-danger small py-2">
+              <i class="bi bi-x-circle me-1"></i>This room is already booked for those dates.
+            </div>
+          {% endif %}
+
+          {% if room.status == 'Available' %}
+            <div class="d-grid mt-3">
+              <a href="{{ url_for('booking', room_id=room.room_id, check_in=check_in, check_out=check_out) }}" class="btn btn-gold py-2">
+                Proceed to Reservation
+              </a>
+            </div>
+          {% endif %}
+          <p class="small text-muted text-center mt-3 mb-0">
+            No online payment required in demo mode. Final price is calculated securely on the server.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

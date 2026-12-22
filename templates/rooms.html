@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Rooms &amp; Suites — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<section class="hh-section hh-section-cream py-5">
+  <div class="container">
+    <div class="text-center mb-4">
+      <span class="hh-eyebrow">Accommodations</span>
+      <h1 class="display-5">Rooms &amp; Suites</h1>
+      <div class="hh-divider"></div>
+      <p class="text-muted">Explore our four signature boutique room categories, loaded live from our database.</p>
+    </div>
+
+    <div class="bg-white border rounded-4 p-3 p-md-4 shadow-sm">
+      <form action="{{ url_for('rooms') }}" method="get" class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label small text-uppercase text-muted fw-semibold">Check-in</label>
+          <input type="date" name="check_in" class="form-control" min="{{ today_iso }}" value="{{ check_in }}">
+        </div>
+        <div class="col-md-3">
+          <label class="form-label small text-uppercase text-muted fw-semibold">Check-out</label>
+          <input type="date" name="check_out" class="form-control" min="{{ tomorrow_iso }}" value="{{ check_out }}">
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-uppercase text-muted fw-semibold">Guests</label>
+          <select name="guests" class="form-select">
+            {% for g in [1, 2, 3, 4] %}
+              <option value="{{ g }}" {% if guests == g %}selected{% endif %}>{{ g }} Guest{% if g > 1 %}s{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label small text-uppercase text-muted fw-semibold">Category</label>
+          <select name="room_type" class="form-select">
+            <option value="">All Rooms</option>
+            {% for rt in room_types %}
+              <option value="{{ rt }}" {% if selected_type == rt %}selected{% endif %}>{{ rt }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-md-2 d-grid">
+          <button type="submit" class="btn btn-gold">Check Availability</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<section class="hh-section">
+  <div class="container">
+    {% if search_active %}
+      <div class="alert alert-success-subtle border border-success-subtle rounded-3 mb-4 d-flex justify-content-between align-items-center">
+        <span>Showing <strong>{{ rooms|length }}</strong> available room(s) from <strong>{{ check_in }}</strong> to <strong>{{ check_out }}</strong> for <strong>{{ guests }}</strong> guest(s).</span>
+        <a href="{{ url_for('rooms') }}" class="btn btn-sm btn-outline-secondary rounded-pill">Clear Filter</a>
+      </div>
+    {% endif %}
+
+    {% if rooms %}
+      <div class="row g-4">
+        {% for room in rooms %}
+          <div class="col-lg-6">
+            <div class="hh-card row g-0 h-100">
+              <div class="col-md-5">
+                <img src="{{ room.image_urls[0] if room.image_urls else '/static/images/deluxe.png' }}"
+                     alt="{{ room.room_name }}" class="w-100 h-100" style="object-fit: cover; min-height: 240px;">
+              </div>
+              <div class="col-md-7 p-4 d-flex flex-column">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <span class="small text-uppercase text-muted fw-semibold">{{ room.room_type }}</span>
+                  <span class="badge {% if room.status == 'Available' %}bg-success-subtle text-success{% else %}bg-secondary-subtle text-secondary{% endif %} rounded-pill">
+                    {{ room.status }}
+                  </span>
+                </div>
+                <h4 class="mb-2">{{ room.room_name }}</h4>
+                <p class="small text-muted mb-3">{{ room.description }}</p>
+                <div class="small text-muted mb-2">
+                  <i class="bi bi-people me-1"></i>Up to {{ room.capacity }} guests &nbsp;&middot;&nbsp;
+                  <i class="bi bi-moon me-1"></i>{{ room.bed_details }} &nbsp;&middot;&nbsp;
+                  <i class="bi bi-arrows-angle-expand me-1"></i>{{ room.size_sqft }} sq.ft
+                </div>
+                <div class="mb-3">
+                  {% for f in room.facilities[:4] %}
+                    <span class="hh-facility-pill">{{ f }}</span>
+                  {% endfor %}
+                </div>
+                <div class="mt-auto d-flex justify-content-between align-items-center pt-3 border-top">
+                  <span class="hh-price-tag">₹{{ "{:,.0f}".format(room.price_per_night) }}<small class="text-muted fw-normal fs-6"> / night</small></span>
+                  <div class="d-flex gap-2">
+                    <a href="{{ url_for('room_details', room_id=room.room_id, check_in=check_in, check_out=check_out) }}" class="btn btn-outline-gold btn-sm">Details</a>
+                    {% if room.status == 'Available' %}
+                      <a href="{{ url_for('booking', room_id=room.room_id, check_in=check_in, check_out=check_out) }}" class="btn btn-gold btn-sm">Book Now</a>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="text-center py-5">
+        <h3 class="mb-2">No rooms match your selection</h3>
+        <p class="text-muted mb-4">Try adjusting your check-in/out dates or guest count.</p>
+        <a href="{{ url_for('rooms') }}" class="btn btn-gold">View All Rooms</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

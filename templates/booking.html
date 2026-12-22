@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block title %}Reserve Your Stay — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<section class="hh-section">
+  <div class="container">
+    <div class="text-center mb-5">
+      <span class="hh-eyebrow">Reservations</span>
+      <h1 class="display-5">Book Your Abode</h1>
+      <div class="hh-divider"></div>
+      <p class="text-muted">Instant database-verified reservation with automatic price calculation. No fake payment step.</p>
+    </div>
+
+    <div class="row g-4">
+      <div class="col-lg-8">
+        <div class="hh-card p-4 p-md-5">
+          <form method="post" action="{{ url_for('booking') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <h4 class="mb-3">Guest Information</h4>
+            <div class="row g-3 mb-4">
+              <div class="col-md-12">
+                <label class="form-label small fw-semibold text-muted">Full Name *</label>
+                <input type="text" name="full_name" class="form-control" placeholder="e.g., Aarav Sharma"
+                       value="{{ form_data.get('full_name', '') }}" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold text-muted">Email Address *</label>
+                <input type="email" name="email" class="form-control" placeholder="aarav@example.com"
+                       value="{{ form_data.get('email', '') }}" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold text-muted">Phone Number *</label>
+                <input type="tel" name="phone" class="form-control" placeholder="+91 98765 43210"
+                       value="{{ form_data.get('phone', '') }}" required>
+              </div>
+            </div>
+
+            <h4 class="mb-3">Stay Details</h4>
+            <div class="row g-3 mb-4">
+              <div class="col-12">
+                <label class="form-label small fw-semibold text-muted">Select Room *</label>
+                <select name="room_id" id="booking-room-id" class="form-select" required>
+                  {% for r in rooms %}
+                    <option value="{{ r.room_id }}"
+                            {% if selected_room_id|string == r.room_id|string %}selected{% endif %}>
+                      {{ r.room_name }} ({{ r.room_type }}) — ₹{{ "{:,.0f}".format(r.price_per_night) }}/night &middot; Up to {{ r.capacity }} guests
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold text-muted">Check-in Date *</label>
+                <input type="date" name="check_in" id="booking-check-in" class="form-control"
+                       min="{{ today_iso }}" value="{{ check_in }}" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold text-muted">Check-out Date *</label>
+                <input type="date" name="check_out" id="booking-check-out" class="form-control"
+                       min="{{ tomorrow_iso }}" value="{{ check_out }}" required>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold text-muted">Adults *</label>
+                <select name="adults" class="form-select">
+                  {% for n in [1, 2, 3, 4] %}
+                    <option value="{{ n }}" {% if form_data.get('adults', '2')|string == n|string %}selected{% endif %}>{{ n }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold text-muted">Children</label>
+                <select name="children" class="form-select">
+                  {% for n in [0, 1, 2] %}
+                    <option value="{{ n }}" {% if form_data.get('children', '0')|string == n|string %}selected{% endif %}>{{ n }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-semibold text-muted">Special Requests (Optional)</label>
+                <textarea name="special_requests" rows="3" class="form-control"
+                          placeholder="Early check-in, quiet floor, celebration setup...">{{ form_data.get('special_requests', '') }}</textarea>
+              </div>
+            </div>
+
+            <div class="d-grid">
+              <button type="submit" class="btn btn-gold py-3 fs-6">Confirm Reservation</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="col-lg-4">
+        <div class="hh-card p-4" id="price-summary">
+          <h5 class="mb-3">Booking Summary</h5>
+          <div class="mb-3">
+            <span id="summary-availability" class="badge bg-secondary">Checking availability...</span>
+          </div>
+          <div class="d-flex justify-content-between small mb-2">
+            <span class="text-muted">Rate per night</span>
+            <span class="fw-semibold" id="summary-rate">—</span>
+          </div>
+          <div class="d-flex justify-content-between small mb-3">
+            <span class="text-muted">Duration</span>
+            <span class="fw-semibold" id="summary-nights">—</span>
+          </div>
+          <div class="border-top pt-3 d-flex justify-content-between align-items-baseline">
+            <span class="fw-semibold">Estimated Total</span>
+            <span class="hh-price-tag fs-3" id="summary-total">—</span>
+          </div>
+          <hr>
+          <p class="small text-muted mb-0">
+            <i class="bi bi-shield-lock me-1"></i>
+            Final totals are always recalculated and locked atomically on the server to prevent double bookings.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
