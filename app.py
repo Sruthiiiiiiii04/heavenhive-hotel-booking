@@ -58,7 +58,10 @@ def create_app(config_class=Config) -> Flask:
 
     CSRFProtect(app)
 
-    db = Database(app.config["SQLITE_DB_PATH"])
+    db = Database(
+        app.config["SQLITE_DB_PATH"],
+        database_url=app.config.get("DATABASE_URL", ""),
+    )
     db.init_db(
         admin_username=app.config["ADMIN_USERNAME"],
         admin_password=app.config["ADMIN_PASSWORD"],

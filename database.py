@@ -119,20 +119,63 @@ SAMPLE_ROOMS = [
 
 
 class Database:
-    """SQLite database repository for rooms, guests, bookings, and admins."""
+    """Database repository supporting SQLite (local) and PostgreSQL (DATABASE_URL).
 
-    def __init__(self, db_path: str):
+    On Vercel's read-only serverless filesystem, set DATABASE_URL to a persistent
+    PostgreSQL database (e.g. Neon, Supabase, or Vercel Postgres). If DATABASE_URL
+    is not set on Vercel, SQLite falls back to /tmp/heavenhive.db (ephemeral).
+    """
+
+    def __init__(self, db_path: str, database_url: str = ""):
+        self.database_url = (database_url or "").strip()
+        if self.database_url.startswith("postgres://"):
+            self.database_url = self.database_url.replace("postgres://", "postgresql://", 1)
+        self.is_postgres = bool(self.database_url)
         self.db_path = db_path
-        db_dir = os.path.dirname(db_path)
-        if db_dir:
-            os.makedirs(db_dir, exist_ok=True)
 
-    def _connect(self) -> sqlite3.Connection:
+        if not self.is_postgres:
+            db_dir = os.path.dirname(db_path)
+            if db_dir:
+                try:
+                    os.makedirs(db_dir, exist_ok=True)
+                except OSError as exc:
+                    # Fallback for read-only serverless filesystems such as Vercel (/var/task)
+                    logger.warning(
+                        "Cannot create directory %s (%s). Falling back to /tmp/heavenhive.db",
+                        db_dir,
+                        exc,
+                    )
+                    self.db_path = os.path.join("/tmp", os.path.basename(db_path) or "heavenhive.db")
+
+    def _ph(self) -> str:
+        """Parameter placeholder for the active DB driver."""
+        return "%s" if self.is_postgres else "?"
+
+    def _adapt_sql(self, query: str) -> str:
+        """Convert SQLite '?' placeholders to PostgreSQL '%s' when needed."""
+        return query.replace("?", "%s") if self.is_postgres else query
+
+    def _connect(self):
+        if self.is_postgres:
+            import psycopg2  # noqa: PLC0415
+            import psycopg2.extras  # noqa: PLC0415
+
+            conn = psycopg2.connect(self.database_url, cursor_factory=psycopg2.extras.RealDictCursor)
+            conn.autocommit = True
+            return conn
         conn = sqlite3.connect(self.db_path, timeout=15.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON;")
         conn.execute("PRAGMA journal_mode = WAL;")
         return conn
+
+    def _execute(self, conn, query: str, params=()):
+        sql = self._adapt_sql(query)
+        if self.is_postgres:
+            cur = conn.cursor()
+            cur.execute(sql, params)
+            return cur
+        return conn.execute(sql, params)
 
     @contextmanager
     def connection(self):
@@ -143,7 +186,7 @@ class Database:
             conn.close()
 
     @staticmethod
-    def _deserialize_room(row: sqlite3.Row) -> Dict[str, Any]:
+    def _deserialize_room(row: Any) -> Dict[str, Any]:
         room = dict(row)
         try:
             room["facilities"] = json.loads(room.get("facilities") or "[]")
@@ -157,15 +200,17 @@ class Database:
 
     def init_db(self, admin_username: str = "admin", admin_password: str = "Heavenhive@2026") -> None:
         """Create schema and seed initial demo rooms and default admin account."""
+        pk_auto = "SERIAL PRIMARY KEY" if self.is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
         with self.connection() as conn:
-            conn.execute(
-                """
+            self._execute(
+                conn,
+                f"""
                 CREATE TABLE IF NOT EXISTS rooms (
-                    room_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    room_id {pk_auto},
                     room_name TEXT NOT NULL,
                     room_type TEXT NOT NULL,
                     description TEXT NOT NULL,
-                    price_per_night REAL NOT NULL CHECK(price_per_night > 0),
+                    price_per_night DOUBLE PRECISION NOT NULL CHECK(price_per_night > 0),
                     capacity INTEGER NOT NULL CHECK(capacity >= 1),
                     bed_details TEXT NOT NULL DEFAULT '1 King Bed',
                     size_sqft INTEGER NOT NULL DEFAULT 350,
@@ -176,20 +221,22 @@ class Database:
                     is_featured INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL
                 )
-                """
+                """,
             )
-            conn.execute(
-                """
+            self._execute(
+                conn,
+                f"""
                 CREATE TABLE IF NOT EXISTS guests (
-                    guest_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    guest_id {pk_auto},
                     full_name TEXT NOT NULL,
                     email TEXT NOT NULL UNIQUE,
                     phone TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 )
-                """
+                """,
             )
-            conn.execute(
+            self._execute(
+                conn,
                 """
                 CREATE TABLE IF NOT EXISTS bookings (
                     booking_id TEXT PRIMARY KEY,
@@ -200,46 +247,51 @@ class Database:
                     number_of_adults INTEGER NOT NULL CHECK(number_of_adults >= 1),
                     number_of_children INTEGER NOT NULL DEFAULT 0 CHECK(number_of_children >= 0),
                     special_requests TEXT DEFAULT '',
-                    price_per_night REAL NOT NULL,
+                    price_per_night DOUBLE PRECISION NOT NULL,
                     nights INTEGER NOT NULL CHECK(nights >= 1),
-                    total_amount REAL NOT NULL CHECK(total_amount >= 0),
+                    total_amount DOUBLE PRECISION NOT NULL CHECK(total_amount >= 0),
                     booking_status TEXT NOT NULL DEFAULT 'Confirmed'
                         CHECK(booking_status IN ('Confirmed', 'Pending', 'Cancelled', 'Completed')),
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (guest_id) REFERENCES guests(guest_id) ON DELETE RESTRICT,
                     FOREIGN KEY (room_id) REFERENCES rooms(room_id) ON DELETE RESTRICT
                 )
-                """
+                """,
             )
-            conn.execute(
-                """
+            self._execute(
+                conn,
+                f"""
                 CREATE TABLE IF NOT EXISTS admins (
-                    admin_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    admin_id {pk_auto},
                     username TEXT NOT NULL UNIQUE,
                     password_hash TEXT NOT NULL,
                     created_at TEXT NOT NULL
                 )
-                """
+                """,
             )
-            conn.execute(
+            self._execute(
+                conn,
                 """
                 CREATE INDEX IF NOT EXISTS idx_bookings_room_dates
                 ON bookings(room_id, check_in, check_out, booking_status)
-                """
+                """,
             )
-            conn.execute(
+            self._execute(
+                conn,
                 """
                 CREATE INDEX IF NOT EXISTS idx_guests_email
                 ON guests(email)
-                """
+                """,
             )
 
             # Seed sample rooms only when table is empty
-            count = conn.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
+            count_row = self._execute(conn, "SELECT COUNT(*) AS cnt FROM rooms").fetchone()
+            count = count_row["cnt"] if isinstance(count_row, dict) else count_row[0]
             if count == 0:
                 now = datetime.utcnow().isoformat()
                 for r in SAMPLE_ROOMS:
-                    conn.execute(
+                    self._execute(
+                        conn,
                         """
                         INSERT INTO rooms (
                             room_name, room_type, description, price_per_night,
@@ -262,12 +314,14 @@ class Database:
                             now,
                         ),
                     )
-                logger.info("Seeded %d sample rooms into SQLite.", len(SAMPLE_ROOMS))
+                logger.info("Seeded %d sample rooms.", len(SAMPLE_ROOMS))
 
             # Seed default admin only when table is empty
-            admin_count = conn.execute("SELECT COUNT(*) FROM admins").fetchone()[0]
+            admin_row = self._execute(conn, "SELECT COUNT(*) AS cnt FROM admins").fetchone()
+            admin_count = admin_row["cnt"] if isinstance(admin_row, dict) else admin_row[0]
             if admin_count == 0:
-                conn.execute(
+                self._execute(
+                    conn,
                     "INSERT INTO admins (username, password_hash, created_at) VALUES (?, ?, ?)",
                     (
                         admin_username,
@@ -277,12 +331,22 @@ class Database:
                 )
                 logger.info("Seeded default admin account: %s", admin_username)
 
+    def _scalar(self, conn, query: str, params=()):
+        """Execute a query returning a single scalar value on SQLite or PostgreSQL."""
+        row = self._execute(conn, query, params).fetchone()
+        if row is None:
+            return None
+        if isinstance(row, dict):
+            return next(iter(row.values()))
+        return row[0]
+
     # ------------------------------------------------------------------ #
     # Admin methods
     # ------------------------------------------------------------------ #
     def verify_admin(self, username: str, password: str) -> Optional[Dict[str, Any]]:
         with self.connection() as conn:
-            row = conn.execute(
+            row = self._execute(
+                conn,
                 "SELECT admin_id, username, password_hash FROM admins WHERE username = ?",
                 (username.strip(),),
             ).fetchone()
@@ -316,12 +380,12 @@ class Database:
         query += " ORDER BY price_per_night ASC"
 
         with self.connection() as conn:
-            rows = conn.execute(query, params).fetchall()
+            rows = self._execute(conn, query, params).fetchall()
             return [self._deserialize_room(r) for r in rows]
 
     def get_room_by_id(self, room_id: int) -> Optional[Dict[str, Any]]:
         with self.connection() as conn:
-            row = conn.execute("SELECT * FROM rooms WHERE room_id = ?", (room_id,)).fetchone()
+            row = self._execute(conn, "SELECT * FROM rooms WHERE room_id = ?", (room_id,)).fetchone()
             return self._deserialize_room(row) if row else None
 
     def get_available_rooms(
@@ -351,17 +415,18 @@ class Database:
         query += " ORDER BY r.price_per_night ASC"
 
         with self.connection() as conn:
-            rows = conn.execute(query, params).fetchall()
+            rows = self._execute(conn, query, params).fetchall()
             return [self._deserialize_room(r) for r in rows]
 
     def is_room_available(self, room_id: int, check_in: str, check_out: str) -> bool:
         with self.connection() as conn:
-            room = conn.execute(
-                "SELECT status FROM rooms WHERE room_id = ?", (room_id,)
+            room = self._execute(
+                conn, "SELECT status FROM rooms WHERE room_id = ?", (room_id,)
             ).fetchone()
             if not room or room["status"] != "Available":
                 return False
-            conflict = conn.execute(
+            conflict = self._scalar(
+                conn,
                 """
                 SELECT COUNT(*) FROM bookings
                 WHERE room_id = ?
@@ -370,19 +435,21 @@ class Database:
                   AND check_out > ?
                 """,
                 (room_id, check_out, check_in),
-            ).fetchone()[0]
-            return conflict == 0
+            )
+            return int(conflict or 0) == 0
 
     def add_room(self, data: Dict[str, Any]) -> int:
         now = datetime.utcnow().isoformat()
+        returning = " RETURNING room_id" if self.is_postgres else ""
         with self.connection() as conn:
-            cur = conn.execute(
-                """
+            cur = self._execute(
+                conn,
+                f"""
                 INSERT INTO rooms (
                     room_name, room_type, description, price_per_night,
                     capacity, bed_details, size_sqft, facilities,
                     image_urls, status, is_featured, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?){returning}
                 """,
                 (
                     data["room_name"],
@@ -399,11 +466,15 @@ class Database:
                     now,
                 ),
             )
+            if self.is_postgres:
+                row = cur.fetchone()
+                return int(row["room_id"])
             return int(cur.lastrowid)
 
     def update_room(self, room_id: int, data: Dict[str, Any]) -> bool:
         with self.connection() as conn:
-            cur = conn.execute(
+            cur = self._execute(
+                conn,
                 """
                 UPDATE rooms SET
                     room_name = ?,
@@ -438,25 +509,33 @@ class Database:
 
     def delete_room(self, room_id: int) -> Tuple[bool, str]:
         with self.connection() as conn:
-            active = conn.execute(
-                """
-                SELECT COUNT(*) FROM bookings
-                WHERE room_id = ? AND booking_status IN ('Confirmed', 'Pending')
-                """,
-                (room_id,),
-            ).fetchone()[0]
+            active = int(
+                self._scalar(
+                    conn,
+                    """
+                    SELECT COUNT(*) FROM bookings
+                    WHERE room_id = ? AND booking_status IN ('Confirmed', 'Pending')
+                    """,
+                    (room_id,),
+                )
+                or 0
+            )
             if active > 0:
                 return False, "Cannot delete a room that has active reservations."
-            any_bookings = conn.execute(
-                "SELECT COUNT(*) FROM bookings WHERE room_id = ?", (room_id,)
-            ).fetchone()[0]
+            any_bookings = int(
+                self._scalar(
+                    conn, "SELECT COUNT(*) FROM bookings WHERE room_id = ?", (room_id,)
+                )
+                or 0
+            )
             if any_bookings > 0:
-                conn.execute(
+                self._execute(
+                    conn,
                     "UPDATE rooms SET status = 'Unavailable' WHERE room_id = ?",
                     (room_id,),
                 )
                 return True, "Room has historical bookings, so it was marked Unavailable instead of deleted."
-            cur = conn.execute("DELETE FROM rooms WHERE room_id = ?", (room_id,))
+            cur = self._execute(conn, "DELETE FROM rooms WHERE room_id = ?", (room_id,))
             return (cur.rowcount > 0), "Room deleted successfully."
 
     # ------------------------------------------------------------------ #
@@ -484,60 +563,77 @@ class Database:
 
         with self.connection() as conn:
             try:
-                conn.execute("BEGIN IMMEDIATE;")
+                if self.is_postgres:
+                    conn.autocommit = False
+                    self._execute(conn, "BEGIN;")
+                    room = self._execute(
+                        conn,
+                        "SELECT * FROM rooms WHERE room_id = ? FOR UPDATE",
+                        (int(room_id),),
+                    ).fetchone()
+                else:
+                    self._execute(conn, "BEGIN IMMEDIATE;")
+                    room = self._execute(
+                        conn, "SELECT * FROM rooms WHERE room_id = ?", (int(room_id),)
+                    ).fetchone()
 
-                room = conn.execute(
-                    "SELECT * FROM rooms WHERE room_id = ?", (int(room_id),)
-                ).fetchone()
                 if not room:
-                    conn.execute("ROLLBACK;")
+                    self._execute(conn, "ROLLBACK;")
                     return None, "Selected room was not found."
                 if room["status"] != "Available":
-                    conn.execute("ROLLBACK;")
+                    self._execute(conn, "ROLLBACK;")
                     return None, "This room is currently unavailable for booking."
                 if adults + children > room["capacity"]:
-                    conn.execute("ROLLBACK;")
+                    self._execute(conn, "ROLLBACK;")
                     return None, f"Selected room accommodates up to {room['capacity']} guests."
 
                 # Check overlapping bookings inside the write lock
-                conflict = conn.execute(
-                    """
-                    SELECT COUNT(*) FROM bookings
-                    WHERE room_id = ?
-                      AND booking_status IN ('Confirmed', 'Pending')
-                      AND check_in < ?
-                      AND check_out > ?
-                    """,
-                    (int(room_id), check_out, check_in),
-                ).fetchone()[0]
+                conflict = int(
+                    self._scalar(
+                        conn,
+                        """
+                        SELECT COUNT(*) FROM bookings
+                        WHERE room_id = ?
+                          AND booking_status IN ('Confirmed', 'Pending')
+                          AND check_in < ?
+                          AND check_out > ?
+                        """,
+                        (int(room_id), check_out, check_in),
+                    )
+                    or 0
+                )
                 if conflict > 0:
-                    conn.execute("ROLLBACK;")
+                    self._execute(conn, "ROLLBACK;")
                     return None, "Sorry, this room is already reserved for the selected dates."
 
                 # Upsert guest by email
                 now = datetime.utcnow().isoformat()
-                guest_row = conn.execute(
-                    "SELECT guest_id FROM guests WHERE email = ?", (email_norm,)
+                guest_row = self._execute(
+                    conn, "SELECT guest_id FROM guests WHERE email = ?", (email_norm,)
                 ).fetchone()
                 if guest_row:
                     guest_id = guest_row["guest_id"]
-                    conn.execute(
+                    self._execute(
+                        conn,
                         "UPDATE guests SET full_name = ?, phone = ? WHERE guest_id = ?",
                         (full_name.strip(), phone.strip(), guest_id),
                     )
                 else:
-                    cur = conn.execute(
-                        "INSERT INTO guests (full_name, email, phone, created_at) VALUES (?, ?, ?, ?)",
+                    returning = " RETURNING guest_id" if self.is_postgres else ""
+                    cur = self._execute(
+                        conn,
+                        f"INSERT INTO guests (full_name, email, phone, created_at) VALUES (?, ?, ?, ?){returning}",
                         (full_name.strip(), email_norm, phone.strip(), now),
                     )
-                    guest_id = cur.lastrowid
+                    guest_id = cur.fetchone()["guest_id"] if self.is_postgres else cur.lastrowid
 
                 # Server-side price calculation (never trust client totals)
                 price_per_night = float(room["price_per_night"])
                 total_amount = round(price_per_night * nights, 2)
                 booking_id = f"HH-{datetime.utcnow().strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
-                conn.execute(
+                self._execute(
+                    conn,
                     """
                     INSERT INTO bookings (
                         booking_id, guest_id, room_id, check_in, check_out,
@@ -560,13 +656,15 @@ class Database:
                         now,
                     ),
                 )
-                conn.execute("COMMIT;")
+                self._execute(conn, "COMMIT;")
+                if self.is_postgres:
+                    conn.autocommit = True
 
                 booking = self.get_booking_details(booking_id)
                 return booking, None
             except Exception as exc:
                 try:
-                    conn.execute("ROLLBACK;")
+                    self._execute(conn, "ROLLBACK;")
                 except Exception:
                     pass
                 logger.exception("Error creating booking: %s", exc)
@@ -574,7 +672,8 @@ class Database:
 
     def get_booking_details(self, booking_id: str) -> Optional[Dict[str, Any]]:
         with self.connection() as conn:
-            row = conn.execute(
+            row = self._execute(
+                conn,
                 """
                 SELECT b.*, g.full_name, g.email, g.phone,
                        r.room_name, r.room_type, r.image_urls, r.bed_details
@@ -597,7 +696,8 @@ class Database:
     def find_booking_for_guest(self, booking_id: str, email: str) -> Optional[Dict[str, Any]]:
         """Look up a reservation requiring both Booking ID and registered email."""
         with self.connection() as conn:
-            row = conn.execute(
+            row = self._execute(
+                conn,
                 """
                 SELECT b.*, g.full_name, g.email, g.phone,
                        r.room_name, r.room_type, r.image_urls, r.bed_details
@@ -626,7 +726,8 @@ class Database:
         if booking["booking_status"] == "Completed":
             return False, "Completed stays cannot be cancelled."
         with self.connection() as conn:
-            conn.execute(
+            self._execute(
+                conn,
                 "UPDATE bookings SET booking_status = 'Cancelled' WHERE booking_id = ?",
                 (booking["booking_id"],),
             )
@@ -646,14 +747,15 @@ class Database:
             params.append(status_filter)
         query += " ORDER BY b.created_at DESC"
         with self.connection() as conn:
-            rows = conn.execute(query, params).fetchall()
+            rows = self._execute(conn, query, params).fetchall()
             return [dict(r) for r in rows]
 
     def update_booking_status(self, booking_id: str, new_status: str) -> Tuple[bool, str]:
         if new_status not in ("Confirmed", "Pending", "Cancelled", "Completed"):
             return False, "Invalid booking status."
         with self.connection() as conn:
-            cur = conn.execute(
+            cur = self._execute(
+                conn,
                 "UPDATE bookings SET booking_status = ? WHERE booking_id = ?",
                 (new_status, booking_id.strip().upper()),
             )
@@ -663,25 +765,26 @@ class Database:
 
     def get_dashboard_stats(self) -> Dict[str, Any]:
         with self.connection() as conn:
-            total_rooms = conn.execute("SELECT COUNT(*) FROM rooms").fetchone()[0]
-            total_bookings = conn.execute("SELECT COUNT(*) FROM bookings").fetchone()[0]
-            confirmed = conn.execute(
-                "SELECT COUNT(*) FROM bookings WHERE booking_status = 'Confirmed'"
-            ).fetchone()[0]
-            pending = conn.execute(
-                "SELECT COUNT(*) FROM bookings WHERE booking_status = 'Pending'"
-            ).fetchone()[0]
-            cancelled = conn.execute(
-                "SELECT COUNT(*) FROM bookings WHERE booking_status = 'Cancelled'"
-            ).fetchone()[0]
-            revenue = conn.execute(
-                "SELECT COALESCE(SUM(total_amount), 0) FROM bookings WHERE booking_status IN ('Confirmed', 'Completed')"
-            ).fetchone()[0]
+            total_rooms = int(self._scalar(conn, "SELECT COUNT(*) FROM rooms") or 0)
+            total_bookings = int(self._scalar(conn, "SELECT COUNT(*) FROM bookings") or 0)
+            confirmed = int(
+                self._scalar(conn, "SELECT COUNT(*) FROM bookings WHERE booking_status = 'Confirmed'") or 0
+            )
+            pending = int(
+                self._scalar(conn, "SELECT COUNT(*) FROM bookings WHERE booking_status = 'Pending'") or 0
+            )
+            cancelled = int(
+                self._scalar(conn, "SELECT COUNT(*) FROM bookings WHERE booking_status = 'Cancelled'") or 0
+            )
+            revenue = self._scalar(
+                conn,
+                "SELECT COALESCE(SUM(total_amount), 0) FROM bookings WHERE booking_status IN ('Confirmed', 'Completed')",
+            )
             return {
                 "total_rooms": total_rooms,
                 "total_bookings": total_bookings,
                 "confirmed_bookings": confirmed,
                 "pending_bookings": pending,
                 "cancelled_bookings": cancelled,
-                "total_revenue": float(revenue),
+                "total_revenue": float(revenue or 0),
             }

@@ -26,10 +26,19 @@ class Config:
     WTF_CSRF_TIME_LIMIT = 3600
 
     # Database configuration
-    DATABASE_MODE = os.environ.get("DATABASE_MODE", "sqlite").lower()
-    SQLITE_DB_PATH = os.environ.get(
-        "SQLITE_DB_PATH", os.path.join(BASE_DIR, "instance", "heavenhive.db")
+    # If DATABASE_URL is set (PostgreSQL), it is used for persistent storage (Vercel / production).
+    DATABASE_URL = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or ""
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+
+    DATABASE_MODE = "postgres" if DATABASE_URL else os.environ.get("DATABASE_MODE", "sqlite").lower()
+
+    _default_sqlite_path = (
+        "/tmp/heavenhive.db"
+        if os.environ.get("VERCEL")
+        else os.path.join(BASE_DIR, "instance", "heavenhive.db")
     )
+    SQLITE_DB_PATH = os.environ.get("SQLITE_DB_PATH", _default_sqlite_path)
     if not os.path.isabs(SQLITE_DB_PATH):
         SQLITE_DB_PATH = os.path.join(BASE_DIR, SQLITE_DB_PATH)
 
