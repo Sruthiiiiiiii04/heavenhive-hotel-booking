@@ -331,6 +331,52 @@ class Database:
                 )
                 logger.info("Seeded default admin account: %s", admin_username)
 
+            # Offers table (promotional / first-time guest discounts)
+            self._execute(
+                conn,
+                f"""
+                CREATE TABLE IF NOT EXISTS offers (
+                    offer_id {pk_auto},
+                    code TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    discount_percent DOUBLE PRECISION NOT NULL CHECK(discount_percent >= 0 AND discount_percent <= 80),
+                    min_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+                    active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT NOT NULL
+                )
+                """,
+            )
+            offer_count = self._scalar(conn, "SELECT COUNT(*) FROM offers") or 0
+            if int(offer_count) == 0:
+                self._execute(
+                    conn,
+                    """
+                    INSERT INTO offers (code, title, discount_percent, min_amount, active, created_at)
+                    VALUES (?, ?, ?, ?, 1, ?)
+                    """,
+                    ("WELCOME10", "First-Time Guest Welcome Offer (10% Off)", 10.0, 2000.0, datetime.utcnow().isoformat()),
+                )
+
+            # Payments table (never stores raw card numbers, CVV, or UPI PINs)
+            self._execute(
+                conn,
+                f"""
+                CREATE TABLE IF NOT EXISTS payments (
+                    payment_row_id {pk_auto},
+                    booking_id TEXT,
+                    razorpay_order_id TEXT NOT NULL UNIQUE,
+                    razorpay_payment_id TEXT,
+                    amount DOUBLE PRECISION NOT NULL CHECK(amount >= 0),
+                    currency TEXT NOT NULL DEFAULT 'INR',
+                    method TEXT DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'Created'
+                        CHECK(status IN ('Created', 'Pending', 'Verified', 'Failed', 'Refunded')),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """,
+            )
+
     def _scalar(self, conn, query: str, params=()):
         """Execute a query returning a single scalar value on SQLite or PostgreSQL."""
         row = self._execute(conn, query, params).fetchone()
@@ -788,3 +834,76 @@ class Database:
                 "cancelled_bookings": cancelled,
                 "total_revenue": float(revenue or 0),
             }
+
+    # ------------------------------------------------------------------ #
+    # Offers & Payment methods (Razorpay)
+    # ------------------------------------------------------------------ #
+    def get_offer_by_code(self, code: str) -> Optional[Dict[str, Any]]:
+        if not code:
+            return None
+        with self.connection() as conn:
+            row = self._execute(
+                conn,
+                "SELECT * FROM offers WHERE UPPER(code) = ? AND active = 1",
+                (code.strip().upper(),),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def list_offers(self) -> List[Dict[str, Any]]:
+        with self.connection() as conn:
+            rows = self._execute(conn, "SELECT * FROM offers ORDER BY offer_id DESC").fetchall()
+            return [dict(r) for r in rows]
+
+    def create_payment_record(
+        self,
+        razorpay_order_id: str,
+        amount: float,
+        booking_id: Optional[str] = None,
+        currency: str = "INR",
+    ) -> None:
+        now = datetime.utcnow().isoformat()
+        with self.connection() as conn:
+            self._execute(
+                conn,
+                """
+                INSERT INTO payments (
+                    booking_id, razorpay_order_id, amount, currency, status, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'Created', ?, ?)
+                """,
+                (booking_id, razorpay_order_id, float(amount), currency, now, now),
+            )
+
+    def get_payment_by_order_id(self, order_id: str) -> Optional[Dict[str, Any]]:
+        with self.connection() as conn:
+            row = self._execute(
+                conn,
+                "SELECT * FROM payments WHERE razorpay_order_id = ?",
+                (order_id.strip(),),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def mark_payment_verified(
+        self, order_id: str, payment_id: str, method: str = ""
+    ) -> Tuple[bool, str]:
+        """Mark a payment Verified exactly once (prevents duplicate processing)."""
+        now = datetime.utcnow().isoformat()
+        with self.connection() as conn:
+            existing = self._execute(
+                conn,
+                "SELECT status FROM payments WHERE razorpay_order_id = ?",
+                (order_id.strip(),),
+            ).fetchone()
+            if not existing:
+                return False, "Payment order not found."
+            if existing["status"] == "Verified":
+                return False, "Payment has already been verified."
+            self._execute(
+                conn,
+                """
+                UPDATE payments
+                SET razorpay_payment_id = ?, method = ?, status = 'Verified', updated_at = ?
+                WHERE razorpay_order_id = ?
+                """,
+                (payment_id.strip(), method.strip(), now, order_id.strip()),
+            )
+            return True, "Payment verified successfully."

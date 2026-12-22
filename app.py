@@ -1,5 +1,7 @@
 """Heavenhive - Blissful Abodes | Main Flask Application."""
 
+import hashlib
+import hmac
 import logging
 import os
 import re
@@ -471,6 +473,145 @@ def create_app(config_class=Config) -> Flask:
         ok, msg = db.update_booking_status(booking_id, new_status)
         flash(msg, "success" if ok else "danger")
         return redirect(url_for("admin_dashboard"))
+
+    # ------------------------------------------------------------------ #
+    # Offers & Secure Razorpay Payment Endpoints
+    # ------------------------------------------------------------------ #
+    def calculate_price_breakdown(
+        price_per_night: float,
+        nights: int,
+        num_rooms: int = 1,
+        offer_code: str = "",
+    ):
+        subtotal = round(float(price_per_night) * int(nights) * max(1, int(num_rooms)), 2)
+        discount = 0.0
+        applied_offer = None
+        if offer_code:
+            offer = db.get_offer_by_code(offer_code)
+            if offer and subtotal >= float(offer["min_amount"]):
+                discount = round(subtotal * (float(offer["discount_percent"]) / 100.0), 2)
+                applied_offer = offer["code"]
+        taxable = max(0.0, subtotal - discount)
+        tax_rate = float(app.config.get("TAX_RATE_PERCENT", 12.0))
+        taxes = round(taxable * (tax_rate / 100.0), 2)
+        total = round(taxable + taxes, 2)
+        return {
+            "subtotal": subtotal,
+            "discount": discount,
+            "applied_offer": applied_offer,
+            "tax_rate": tax_rate,
+            "taxes": taxes,
+            "total": total,
+        }
+
+    @app.route("/api/validate-offer")
+    def api_validate_offer():
+        code = request.args.get("code", "").strip()
+        offer = db.get_offer_by_code(code)
+        if not offer:
+            return jsonify({"ok": False, "error": "Invalid or inactive promo code."}), 404
+        return jsonify(
+            {
+                "ok": True,
+                "code": offer["code"],
+                "title": offer["title"],
+                "discount_percent": float(offer["discount_percent"]),
+                "min_amount": float(offer["min_amount"]),
+            }
+        )
+
+    @app.route("/api/create-razorpay-order", methods=["POST"])
+    def api_create_razorpay_order():
+        key_id = app.config.get("RAZORPAY_KEY_ID", "")
+        key_secret = app.config.get("RAZORPAY_KEY_SECRET", "")
+        if not key_id or not key_secret:
+            return jsonify(
+                {
+                    "ok": False,
+                    "error": "Razorpay keys are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env / Render.",
+                }
+            ), 503
+
+        payload = request.get_json(silent=True) or {}
+        booking_id = str(payload.get("booking_id", "")).strip().upper()
+        booking_data = db.get_booking_details(booking_id)
+        if not booking_data:
+            return jsonify({"ok": False, "error": "Booking not found."}), 404
+
+        amount_paise = int(round(float(booking_data["total_amount"]) * 100))
+        import razorpay  # noqa: PLC0415
+
+        rz_client = razorpay.Client(auth=(key_id, key_secret))
+        order = rz_client.order.create(
+            {
+                "amount": amount_paise,
+                "currency": "INR",
+                "receipt": booking_id,
+                "notes": {"booking_id": booking_id},
+            }
+        )
+        db.create_payment_record(
+            razorpay_order_id=order["id"],
+            amount=float(booking_data["total_amount"]),
+            booking_id=booking_id,
+        )
+        return jsonify(
+            {
+                "ok": True,
+                "order_id": order["id"],
+                "amount": amount_paise,
+                "currency": "INR",
+                "key_id": key_id,
+                "booking_id": booking_id,
+            }
+        )
+
+    @app.route("/api/verify-razorpay-payment", methods=["POST"])
+    def api_verify_razorpay_payment():
+        key_secret = app.config.get("RAZORPAY_KEY_SECRET", "")
+        if not key_secret:
+            return jsonify({"ok": False, "error": "Payment gateway secret not configured."}), 503
+
+        payload = request.get_json(silent=True) or {}
+        order_id = str(payload.get("razorpay_order_id", "")).strip()
+        payment_id = str(payload.get("razorpay_payment_id", "")).strip()
+        signature = str(payload.get("razorpay_signature", "")).strip()
+        method = str(payload.get("method", "")).strip()
+
+        if not order_id or not payment_id or not signature:
+            return jsonify({"ok": False, "error": "Missing payment verification fields."}), 400
+
+        expected = hmac.new(
+            key_secret.encode("utf-8"),
+            f"{order_id}|{payment_id}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, signature):
+            return jsonify({"ok": False, "error": "Invalid payment signature."}), 400
+
+        ok, msg = db.mark_payment_verified(order_id, payment_id, method=method)
+        if not ok:
+            return jsonify({"ok": False, "error": msg}), 409
+        return jsonify({"ok": True, "message": msg})
+
+    @app.route("/webhooks/razorpay", methods=["POST"])
+    def razorpay_webhook():
+        webhook_secret = app.config.get("RAZORPAY_WEBHOOK_SECRET", "")
+        if not webhook_secret:
+            return jsonify({"ok": False, "error": "Webhook secret not configured."}), 503
+
+        sig = request.headers.get("X-Razorpay-Signature", "")
+        raw_body = request.get_data()
+        expected = hmac.new(
+            webhook_secret.encode("utf-8"),
+            raw_body,
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, sig):
+            return jsonify({"ok": False, "error": "Invalid webhook signature."}), 400
+
+        logger.info("Verified Razorpay webhook event received.")
+        return jsonify({"ok": True}), 200
 
     # ------------------------------------------------------------------ #
     # Error Handlers

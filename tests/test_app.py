@@ -202,3 +202,65 @@ def test_admin_auth_and_room_management(client):
     )
     assert add_resp.status_code == 200
     assert b"Royal Courtyard Villa" in add_resp.data
+
+
+def test_offer_validation_and_razorpay_signature_verification(app, client):
+    import hashlib
+    import hmac
+
+    # Offer API returns seeded WELCOME10 promo
+    offer_resp = client.get("/api/validate-offer?code=WELCOME10")
+    assert offer_resp.status_code == 200
+    assert offer_resp.get_json()["discount_percent"] == 10.0
+
+    # Invalid offer returns 404
+    bad_offer = client.get("/api/validate-offer?code=NOPE")
+    assert bad_offer.status_code == 404
+
+    # Configure test secret (not a real credential)
+    app.config["RAZORPAY_KEY_SECRET"] = "unit_test_secret"
+    app.extensions["db"].create_payment_record(
+        razorpay_order_id="order_test_123",
+        amount=9000.0,
+        booking_id="HH-TEST-001",
+    )
+
+    # Wrong signature rejected
+    bad_sig = client.post(
+        "/api/verify-razorpay-payment",
+        json={
+            "razorpay_order_id": "order_test_123",
+            "razorpay_payment_id": "pay_test_456",
+            "razorpay_signature": "invalid",
+        },
+    )
+    assert bad_sig.status_code == 400
+
+    # Valid HMAC signature accepted
+    valid_sig = hmac.new(
+        b"unit_test_secret",
+        b"order_test_123|pay_test_456",
+        hashlib.sha256,
+    ).hexdigest()
+    ok_resp = client.post(
+        "/api/verify-razorpay-payment",
+        json={
+            "razorpay_order_id": "order_test_123",
+            "razorpay_payment_id": "pay_test_456",
+            "razorpay_signature": valid_sig,
+            "method": "upi",
+        },
+    )
+    assert ok_resp.status_code == 200
+    assert ok_resp.get_json()["ok"] is True
+
+    # Duplicate verification rejected (prevents double processing)
+    dup_resp = client.post(
+        "/api/verify-razorpay-payment",
+        json={
+            "razorpay_order_id": "order_test_123",
+            "razorpay_payment_id": "pay_test_456",
+            "razorpay_signature": valid_sig,
+        },
+    )
+    assert dup_resp.status_code == 409

@@ -60,6 +60,12 @@ class Config:
     BRAND_TAGLINE = "Find Your Perfect Escape."
     BRAND_SUBTITLE = "Blissful Abodes"
 
+    # Razorpay Payment Gateway (configure in .env / Render; never hardcode secrets)
+    RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "")
+    RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "")
+    RAZORPAY_WEBHOOK_SECRET = os.environ.get("RAZORPAY_WEBHOOK_SECRET", "")
+    TAX_RATE_PERCENT = float(os.environ.get("TAX_RATE_PERCENT", "12.0"))
+
 
 class TestConfig(Config):
     """Testing configuration using an isolated SQLite database."""
